@@ -1,120 +1,106 @@
-#https://github.com/tridibsamanta/Chatbot-using-Python
-
-import nltk
-from nltk.stem import WordNetLemmatizer
-lemmatizer = WordNetLemmatizer()
-import pickle
-import numpy as np
-
-from keras.models import load_model
-model = load_model('chatbot_model.h5')
+import os
 import json
+import pickle
 import random
-intents = json.loads(open('intents.json').read())
-words = pickle.load(open('words.pkl','rb'))
-classes = pickle.load(open('classes.pkl','rb'))
+import nltk
+import numpy as np
+import tkinter as tk
+from tkinter import Scrollbar, Text, Button, END, NORMAL, DISABLED
+from nltk.stem import WordNetLemmatizer
+from keras.models import load_model
 
+# Environment fix for Keras 3
+os.environ["TF_USE_LEGACY_KERAS"] = "1"
 
-def clean_up_sentence(sentence):
-    # tokenize the pattern - split words into array
-    sentence_words = nltk.word_tokenize(sentence)
-    # stem each word - create short form for word
-    sentence_words = [lemmatizer.lemmatize(word.lower()) for word in sentence_words]
-    return sentence_words
+class ChatbotGUI:
+    def __init__(self, root):
+        self.root = root
+        self.root.title("EQ-REV Intelligence Bot")
+        self.root.geometry("420x550")
+        self.root.resizable(width=False, height=False)
+        self.root.configure(bg="#2C3E50")
 
-# return bag of words array: 0 or 1 for each word in the bag that exists in the sentence
+        # Load Brain
+        self.lemmatizer = WordNetLemmatizer()
+        try:
+            self.model = load_model('chatbot_model.keras')
+            self.intents = json.loads(open('intents.json').read())
+            self.words = pickle.load(open('words.pkl', 'rb'))
+            self.classes = pickle.load(open('classes.pkl', 'rb'))
+        except Exception as e:
+            print(f"Error loading files: {e}")
 
-def bow(sentence, words, show_details=True):
-    # tokenize the pattern
-    sentence_words = clean_up_sentence(sentence)
-    # bag of words - matrix of N words, vocabulary matrix
-    bag = [0]*len(words)  
-    for s in sentence_words:
-        for i,w in enumerate(words):
-            if w == s: 
-                # assign 1 if current word is in the vocabulary position
-                bag[i] = 1
-                if show_details:
-                    print ("found in bag: %s" % w)
-    return(np.array(bag))
+        self._setup_main_window()
 
-def predict_class(sentence, model):
-    # filter out predictions below a threshold
-    p = bow(sentence, words,show_details=False)
-    res = model.predict(np.array([p]))[0]
-    ERROR_THRESHOLD = 0.25
-    results = [[i,r] for i,r in enumerate(res) if r>ERROR_THRESHOLD]
-    # sort by strength of probability
-    results.sort(key=lambda x: x[1], reverse=True)
-    return_list = []
-    for r in results:
-        return_list.append({"intent": classes[r[0]], "probability": str(r[1])})
-    return return_list
+    def _setup_main_window(self):
+        # Chat Display Window
+        self.ChatLog = Text(self.root, bd=0, bg="#ecf0f1", height="8", width="50", font="Arial 12", wrap="word")
+        self.ChatLog.config(state=DISABLED)
 
-def getResponse(ints, intents_json):
-    tag = ints[0]['intent']
-    list_of_intents = intents_json['intents']
-    for i in list_of_intents:
-        if(i['tag']== tag):
-            result = random.choice(i['responses'])
-            break
-    return result
+        # Scrollbar
+        self.scrollbar = Scrollbar(self.root, command=self.ChatLog.yview)
+        self.ChatLog['yscrollcommand'] = self.scrollbar.set
 
-def chatbot_response(msg):
-    ints = predict_class(msg, model)
-    res = getResponse(ints, intents)
-    return res
+        # Entry Box
+        self.EntryBox = Text(self.root, bd=0, bg="white", width="29", height="5", font="Arial 12")
+        self.EntryBox.bind("<Return>", self._on_enter_pressed) # ENTER KEY SUPPORT
 
+        # Send Button
+        self.SendButton = Button(self.root, font=("Verdana", 10, 'bold'), text="SEND", 
+                                 width="10", height=5, bd=0, bg="#1ABC9C", activebackground="#16A085",
+                                 fg='#ffffff', command=self.send_msg)
 
-#Creating GUI with tkinter
-import tkinter
-from tkinter import *
+        # Placement
+        self.ChatLog.place(x=6, y=6, height=400, width=390)
+        self.scrollbar.place(x=396, y=6, height=400)
+        self.EntryBox.place(x=6, y=415, height=120, width=300)
+        self.SendButton.place(x=315, y=415, height=120, width=95)
 
+    def _on_enter_pressed(self, event):
+        self.send_msg()
+        return "break" # Prevents newline in entry box
 
-def send():
-    msg = EntryBox.get("1.0",'end-1c').strip()
-    EntryBox.delete("0.0",END)
+    def send_msg(self):
+        msg = self.EntryBox.get("1.0", 'end-1c').strip()
+        self.EntryBox.delete("0.0", END)
 
-    if msg != '':
-        ChatLog.config(state=NORMAL)
-        ChatLog.insert(END, "You: " + msg + '\n\n')
-        ChatLog.config(foreground="#442265", font=("Verdana", 12 ))
-    
-        res = chatbot_response(msg)
-        ChatLog.insert(END, "Bot: " + res + '\n\n')
-            
-        ChatLog.config(state=DISABLED)
-        ChatLog.yview(END)
- 
+        if msg != '':
+            self.append_message("You", msg, "#2980B9")
+            res = self.get_bot_response(msg)
+            self.append_message("Bot", res, "#2C3E50")
 
-base = Tk()
-base.title("Hello")
-base.geometry("400x500")
-base.resizable(width=FALSE, height=FALSE)
+    def append_message(self, sender, text, color):
+        self.ChatLog.config(state=NORMAL)
+        self.ChatLog.insert(END, f"{sender}: ", ("bold",))
+        self.ChatLog.insert(END, f"{text}\n\n")
+        self.ChatLog.tag_config("bold", font=("Arial 12 bold"), foreground=color)
+        self.ChatLog.config(state=DISABLED)
+        self.ChatLog.yview(END)
 
-#Create Chat window
-ChatLog = Text(base, bd=0, bg="white", height="8", width="50", font="Arial",)
+    def get_bot_response(self, msg):
+        # Pre-processing & Prediction logic remains same as your original
+        p = self._bow(msg)
+        res = self.model.predict(np.array([p]), verbose=0)[0]
+        results = [[i, r] for i, r in enumerate(res) if r > 0.25]
+        results.sort(key=lambda x: x[1], reverse=True)
+        
+        if results:
+            tag = self.classes[results[0][0]]
+            for i in self.intents['intents']:
+                if i['tag'] == tag:
+                    return random.choice(i['responses'])
+        return "I'm not sure I understand. Can you rephrase?"
 
-ChatLog.config(state=DISABLED)
+    def _bow(self, sentence):
+        sentence_words = nltk.word_tokenize(sentence)
+        sentence_words = [self.lemmatizer.lemmatize(word.lower()) for word in sentence_words]
+        bag = [0] * len(self.words)
+        for s in sentence_words:
+            for i, w in enumerate(self.words):
+                if w == s: bag[i] = 1
+        return np.array(bag)
 
-#Bind scrollbar to Chat window
-scrollbar = Scrollbar(base, command=ChatLog.yview, cursor="heart")
-ChatLog['yscrollcommand'] = scrollbar.set
-
-#Create Button to send message
-SendButton = Button(base, font=("Verdana",12,'bold'), text="Send", width="12", height=5,
-                    bd=0, bg="#32de97", activebackground="#3c9d9b",fg='#ffffff',
-                    command= send )
-
-#Create the box to enter message
-EntryBox = Text(base, bd=0, bg="white",width="29", height="5", font="Arial")
-#EntryBox.bind("<Return>", send)
-
-
-#Place all components on the screen
-scrollbar.place(x=376,y=6, height=386)
-ChatLog.place(x=6,y=6, height=386, width=370)
-EntryBox.place(x=128, y=401, height=90, width=265)
-SendButton.place(x=6, y=401, height=90)
-
-base.mainloop()
+if __name__ == "__main__":
+    root = tk.Tk()
+    ChatbotGUI(root)
+    root.mainloop()

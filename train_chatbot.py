@@ -1,15 +1,22 @@
 #https://github.com/tridibsamanta/Chatbot-using-Python
-
+import os
+os.environ["TF_USE_LEGACY_KERAS"] = "1"
+import tf_keras as keras
 import nltk
 from nltk.stem import WordNetLemmatizer
 lemmatizer = WordNetLemmatizer()
 import json
 import pickle
+# Updated Optimizer line in your script
+from keras.optimizers import SGD
 
+# Change lr=0.01 to learning_rate=0.01
+sgd = SGD(learning_rate=0.01, decay=1e-6, momentum=0.9, nesterov=True)
 import numpy as np
+
 from keras.models import Sequential
 from keras.layers import Dense, Activation, Dropout
-from keras.optimizers import SGD
+from keras.optimizers import SGD # pyright: ignore[reportMissingImports]
 import random
 
 words=[]
@@ -72,28 +79,36 @@ for doc in documents:
     training.append([bag, output_row])
 # shuffle our features and turn into np.array
 random.shuffle(training)
-training = np.array(training)
-# create train and test lists. X - patterns, Y - intents
-train_x = list(training[:,0])
-train_y = list(training[:,1])
+
+# Manually separate the lists instead of using np.array(training)
+train_x = [row[0] for row in training]
+train_y = [row[1] for row in training]
+
+# Now convert the individual lists into NumPy arrays for the model
+train_x = np.array(train_x)
+train_y = np.array(train_y)
 print("Training data created")
 
+from keras.layers import Input
 
-# Create model - 3 layers. First layer 128 neurons, second layer 64 neurons and 3rd output layer contains number of neurons
-# equal to number of intents to predict output intent with softmax
+# Create model - 3 layers. 
 model = Sequential()
-model.add(Dense(128, input_shape=(len(train_x[0]),), activation='relu'))
+# Using an Input object as the first layer is the new standard
+model.add(Input(shape=(len(train_x[0]),))) 
+model.add(Dense(128, activation='relu'))
 model.add(Dropout(0.5))
 model.add(Dense(64, activation='relu'))
 model.add(Dropout(0.5))
 model.add(Dense(len(train_y[0]), activation='softmax'))
 
-# Compile model. Stochastic gradient descent with Nesterov accelerated gradient gives good results for this model
-sgd = SGD(lr=0.01, decay=1e-6, momentum=0.9, nesterov=True)
+# Update: Rename 'lr' to 'learning_rate' and remove 'decay'
+# To achieve decay in Keras 3, you would use a learning_rate schedule, 
+# but for a simple chatbot, setting a fixed learning_rate is sufficient.
+sgd = SGD(learning_rate=0.01, momentum=0.9, nesterov=True)
 model.compile(loss='categorical_crossentropy', optimizer=sgd, metrics=['accuracy'])
 
 #fitting and saving the model 
 hist = model.fit(np.array(train_x), np.array(train_y), epochs=200, batch_size=5, verbose=1)
-model.save('chatbot_model.h5', hist)
-
+# Change from 'chatbot_model.h5' to 'chatbot_model.keras'
+model.save('chatbot_model.keras')
 print("model created")
